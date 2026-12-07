@@ -1,0 +1,103 @@
+# Deploiement complet : docker compose up -d --build (apres mvn -DskipTests package)
+# La cle OpenAI est lue depuis le fichier .env local (non versionne).
+x-java-service: &java-service
+  restart: unless-stopped
+  environment: &java-env
+    DISCOVERY_URL: http://discovery-service:8761/eureka
+    CONFIG_URL: http://config-service:9999
+    AXON_SERVER: axonserver:8124
+    JAVA_OPTS: "-Xmx256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+
+services:
+  axonserver:
+    image: axoniq/axonserver:2024.2.4
+    hostname: axonserver
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
+      AXONIQ_AXONSERVER_NAME: axonserver
+      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:+UseSerialGC"
+    ports: ["8024:8024", "8124:8124"]
+    volumes: ["axon-data:/axonserver/data", "axon-events:/axonserver/events"]
+
+  discovery-service:
+    <<: *java-service
+    build: ./discovery-service
+    ports: ["8761:8761"]
+    healthcheck: &health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$$PORT/actuator/health || wget -qO- http://localhost:$$PORT/ >/dev/null || exit 1"]
+      interval: 10s
+      retries: 30
+    environment:
+      <<: *java-env
+      PORT: 8761
+
+  config-service:
+    <<: *java-service
+    build: ./config-service
+    ports: ["9999:9999"]
+    healthcheck: *health
+    environment:
+      <<: *java-env
+      PORT: 9999
+    depends_on:
+      discovery-service: { condition: service_healthy }
+
+  beneficiary-service:
+    <<: *java-service
+    build: ./beneficiary-service
+    healthcheck: *health
+    environment:
+      <<: *java-env
+      PORT: 8201
+    depends_on:
+      axonserver: { condition: service_started }
+      config-service: { condition: service_healthy }
+
+  transfer-service:
+    <<: *java-service
+    build: ./transfer-service
+    healthcheck: *health
+    environment:
+      <<: *java-env
+      PORT: 8202
+    depends_on:
+      axonserver: { condition: service_started }
+      config-service: { condition: service_healthy }
+
+  chat-bot-service:
+    <<: *java-service
+    build: ./chat-bot-service
+    healthcheck: *health
+    environment:
+      <<: *java-env
+      PORT: 8203
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-cle-absente}
+      BENEFICIARY_MCP_URL: http://beneficiary-service:8201
+      TRANSFER_MCP_URL: http://transfer-service:8202
+    depends_on:
+      beneficiary-service: { condition: service_healthy }
+      transfer-service: { condition: service_healthy }
+
+  gateway-service:
+    <<: *java-service
+    build: ./gateway-service
+    ports: ["8888:8888"]
+    healthcheck: *health
+    environment:
+      <<: *java-env
+      PORT: 8888
+    depends_on:
+      config-service: { condition: service_healthy }
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["8080:80"]
+    depends_on:
+      gateway-service: { condition: service_healthy }
+
+volumes:
+  axon-data:
+  axon-events:
