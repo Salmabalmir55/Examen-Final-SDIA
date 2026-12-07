@@ -48,7 +48,7 @@
         </select>
       </label>
     </div>
-    @if (loading()) { <p class="muted">Chargement…</p> }
+    @if (loading() && transfers().length === 0) { <p class="muted">Chargement…</p> }
     @else if (transfers().length === 0) { <p class="muted">Aucun virement.</p> }
     @else {
       <div class="table-wrap">

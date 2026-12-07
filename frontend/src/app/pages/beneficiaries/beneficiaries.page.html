@@ -38,7 +38,7 @@
         <button type="submit" class="ghost">Rechercher</button>
       </form>
     </div>
-    @if (loading()) { <p class="muted">Chargement…</p> }
+    @if (loading() && items().length === 0) { <p class="muted">Chargement…</p> }
     @else if (items().length === 0) { <p class="muted">Aucun bénéficiaire.</p> }
     @else {
       <div class="table-wrap">
