@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Scenario de bout en bout via la passerelle (http://localhost:8888 par defaut).
 
-Verifie les regles metier sur le systeme reellement demarre : RIB, montant > 100 DH, solde,
-beneficiaire inconnu, virement instantane, transitions d'etat, Event Store et projections.
+Verifie la securite (JWT, roles) puis les regles metier sur le systeme reellement demarre : RIB,
+montant > 100 DH, solde, beneficiaire inconnu, virement instantane, transitions d'etat, Event Store.
 Usage : python scripts/smoke-test.py [url_passerelle]
 """
 import json
@@ -15,13 +15,17 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8888"
 VALID_RIB = "007780000123456789012396"
 SOURCE_RIB = "011780009876543210123485"
 results = []
+TOKEN = None
 sys.stdout.reconfigure(encoding="utf-8")
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, token="default"):
+    token = TOKEN if token == "default" else token
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json; charset=utf-8"})
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.status, json.loads(r.read() or b"null")
@@ -44,6 +48,25 @@ def wait_for(path, predicate, timeout=20):
     return None
 
 
+# --- Securite ---
+s, _ = call("GET", "/api/beneficiaries", token=None)
+check("Acces sans jeton refuse", s == 401, f"-> {s}")
+s, b = call("POST", "/api/auth/login", {"username": "admin", "password": "faux"}, token=None)
+check("Mauvais mot de passe refuse", s == 401, f"-> {s} {b}")
+s, b = call("POST", "/api/auth/login", {"username": "client", "password": "client123"}, token=None)
+check("Connexion du client", s == 200 and b["roles"] == ["USER"], f"-> {s}")
+client_token = b["token"]
+s, _ = call("GET", "/api/transfers", token=client_token)
+check("Client : consultation autorisee", s == 200, f"-> {s}")
+s, _ = call("POST", "/api/beneficiaries", {"firstName": "A", "lastName": "B", "rib": VALID_RIB, "type": "PHYSICAL"}, token=client_token)
+check("Client : creation de beneficiaire interdite", s == 403, f"-> {s}")
+s, _ = call("GET", "/api/transfers", token=client_token[:-2] + "xx")
+check("Jeton falsifie refuse", s == 401, f"-> {s}")
+s, b = call("POST", "/api/auth/login", {"username": "admin", "password": "admin123"}, token=None)
+check("Connexion de l'administrateur", s == 200 and "ADMIN" in b["roles"], f"-> {s}")
+TOKEN = b["token"]
+
+# --- Regles metier (administrateur) ---
 s, b = call("POST", "/api/beneficiaries", {"firstName": "Test", "lastName": "Smoke", "rib": VALID_RIB, "type": "PHYSICAL"})
 check("Creation d'un beneficiaire valide", s == 201, f"-> {s}")
 bid = b["id"]
@@ -70,6 +93,8 @@ s, b = call("POST", "/api/transfers", {"beneficiaryId": bid, "sourceRib": SOURCE
 iid = b["id"]
 check("Virement instantane execute immediatement", wait_for(f"/api/transfers/{iid}", lambda x: x["status"] == "EXECUTED") is not None)
 
+s, _ = call("PATCH", f"/api/transfers/{tid}/status", {"status": "EXECUTED"}, token=client_token)
+check("Client : changement d'etat interdit", s == 403, f"-> {s}")
 s, b = call("PATCH", f"/api/transfers/{tid}/status", {"status": "EXECUTED"})
 check("Transition PENDING -> EXECUTED", s == 200, f"-> {s}")
 s, b = call("PATCH", f"/api/transfers/{tid}/status", {"status": "CANCELED"})
