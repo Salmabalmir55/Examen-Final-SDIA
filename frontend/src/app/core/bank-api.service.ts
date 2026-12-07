@@ -65,7 +65,10 @@ export function errorMessage(err: unknown): string {
   return 'Une erreur est survenue. Réessayez.';
 }
 
-/** Les projections sont mises à jour de façon asynchrone (cohérence à terme). */
-export function afterProjection(action: () => void, delayMs = 1200): void {
-  setTimeout(action, delayMs);
+/**
+ * Les projections sont mises à jour de façon asynchrone (cohérence à terme) :
+ * on rafraîchit une première fois rapidement, puis une seconde fois pour les projections lentes.
+ */
+export function afterProjection(action: () => void, delaysMs: number[] = [800, 3000]): void {
+  delaysMs.forEach((d) => setTimeout(action, d));
 }
