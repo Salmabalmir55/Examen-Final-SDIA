@@ -1,0 +1,22 @@
+<section class="page-head">
+  <h1>Assistant</h1>
+  <p>L'assistant consulte vos données en lecture seule grâce au protocole MCP.</p>
+</section>
+
+<div class="card chat">
+  <div class="messages" aria-live="polite">
+    @for (m of messages(); track $index) {
+      <div class="bubble" [class.me]="m.role === 'user'">{{ m.text }}</div>
+    }
+    @if (thinking()) { <div class="bubble muted">L'assistant réfléchit…</div> }
+  </div>
+  <div class="suggestions">
+    @for (s of suggestions; track s) {
+      <button type="button" class="ghost small" (click)="send(s)" [disabled]="thinking()">{{ s }}</button>
+    }
+  </div>
+  <form class="composer" (ngSubmit)="send()">
+    <input name="question" [(ngModel)]="question" placeholder="Posez votre question…" aria-label="Votre question" maxlength="2000" />
+    <button type="submit" [disabled]="thinking() || !question.trim()">Envoyer</button>
+  </form>
+</div>
