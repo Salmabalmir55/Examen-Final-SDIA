@@ -60,6 +60,8 @@ export function errorMessage(err: unknown): string {
     if (err.error && typeof err.error === 'object' && 'error' in err.error) {
       return String(err.error.error);
     }
+    if (err.status === 403) return "Action réservée à l'administrateur.";
+    if (err.status === 401) return 'Session expirée. Reconnectez-vous.';
     if (err.status === 0) return 'Service injoignable. Vérifiez que la passerelle est démarrée.';
   }
   return 'Une erreur est survenue. Réessayez.';

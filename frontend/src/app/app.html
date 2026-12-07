@@ -6,11 +6,17 @@
       <small>Bénéficiaires et virements</small>
     </div>
   </div>
+  @if (auth.isLoggedIn()) {
   <nav aria-label="Navigation principale">
     <a routerLink="/beneficiaires" routerLinkActive="active">Bénéficiaires</a>
     <a routerLink="/virements" routerLinkActive="active">Virements</a>
     <a routerLink="/assistant" routerLinkActive="active">Assistant</a>
   </nav>
+  <div class="user">
+    <span class="badge">{{ auth.username() }} · {{ auth.isAdmin() ? 'Administrateur' : 'Client' }}</span>
+    <button type="button" class="ghost small" (click)="auth.logout()">Déconnexion</button>
+  </div>
+  }
 </header>
 <main class="container">
   <router-outlet />

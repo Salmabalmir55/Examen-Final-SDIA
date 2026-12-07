@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../core/auth.service';
 import { BankApiService, afterProjection, errorMessage } from '../../core/bank-api.service';
 import { Beneficiary, BeneficiaryRequest, PERSON_TYPE_LABELS } from '../../core/models';
 
@@ -10,6 +11,7 @@ import { Beneficiary, BeneficiaryRequest, PERSON_TYPE_LABELS } from '../../core/
 })
 export class BeneficiariesPage implements OnInit {
   private readonly api = inject(BankApiService);
+  protected readonly auth = inject(AuthService);
 
   readonly labels = PERSON_TYPE_LABELS;
   readonly items = signal<Beneficiary[]>([]);

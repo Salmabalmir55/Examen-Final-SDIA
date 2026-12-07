@@ -95,3 +95,13 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 .composer input { flex: 1; }
 .nowrap { white-space: nowrap; }
 .events ul.plain { list-style: none; padding-left: 0; }
+
+/* Connexion et utilisateur connecté */
+.login { display: grid; place-items: center; padding-top: 6vh; }
+.login .card { width: 100%; max-width: 380px; }
+.login h1 { margin-top: 0; }
+.topbar .user { display: flex; align-items: center; gap: 0.5rem; }
+.topbar .user .badge { background: rgba(255, 255, 255, 0.15); color: #fff; }
+@media (max-width: 640px) { .topbar .user .badge { display: none; } }
+.topbar .user .ghost { color: #fff; border-color: rgba(255, 255, 255, 0.45); background: transparent; }
+.topbar .user .ghost:hover { background: rgba(255, 255, 255, 0.12); }

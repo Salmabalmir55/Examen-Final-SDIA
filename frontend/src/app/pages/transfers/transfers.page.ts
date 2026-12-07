@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../core/auth.service';
 import { BankApiService, afterProjection, errorMessage } from '../../core/bank-api.service';
 import {
   Beneficiary,
@@ -19,6 +20,7 @@ import {
 })
 export class TransfersPage implements OnInit {
   private readonly api = inject(BankApiService);
+  protected readonly auth = inject(AuthService);
 
   readonly statusLabels = STATUS_LABELS;
   readonly nextStatuses = NEXT_STATUSES;

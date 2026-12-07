@@ -63,8 +63,10 @@
                 <td>{{ t.type === 'INSTANT' ? 'Instantané' : 'Normal' }}</td>
                 <td><span class="status" [class]="'status ' + t.status.toLowerCase()">{{ statusLabels[t.status] }}</span></td>
                 <td class="row-actions">
-                  @for (n of nextStatuses[t.status]; track n) {
-                    <button class="small" [class.danger]="n !== 'EXECUTED'" [class.ghost]="n !== 'EXECUTED'" (click)="change(t, n)">{{ actionLabel(n) }}</button>
+                  @if (auth.isAdmin()) {
+                    @for (n of nextStatuses[t.status]; track n) {
+                      <button class="small" [class.danger]="n !== 'EXECUTED'" [class.ghost]="n !== 'EXECUTED'" (click)="change(t, n)">{{ actionLabel(n) }}</button>
+                    }
                   }
                   <button class="ghost small" (click)="showHistory(t)">Événements</button>
                 </td>

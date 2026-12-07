@@ -1,0 +1,16 @@
+<section class="login">
+  <form class="card" (ngSubmit)="submit()" #f="ngForm">
+    <h1>Connexion</h1>
+    <p class="muted">Accès réservé aux utilisateurs de la banque.</p>
+    <label>Identifiant
+      <input name="username" [(ngModel)]="username" required autocomplete="username" />
+    </label>
+    <label>Mot de passe
+      <input name="password" type="password" [(ngModel)]="password" required autocomplete="current-password" />
+    </label>
+    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    <div class="actions">
+      <button type="submit" [disabled]="f.invalid || loading()">{{ loading() ? 'Connexion…' : 'Se connecter' }}</button>
+    </div>
+  </form>
+</section>
