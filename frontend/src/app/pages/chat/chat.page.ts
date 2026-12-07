@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BankApiService, errorMessage } from '../../core/bank-api.service';
 
@@ -28,6 +28,18 @@ export class ChatPage {
     'Quel est le montant total des virements exécutés ?',
   ];
   question = '';
+
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+
+  constructor() {
+    // Fait défiler la conversation jusqu'au dernier message.
+    effect(() => {
+      this.messages();
+      this.thinking();
+      const el = this.scroller()?.nativeElement;
+      if (el) setTimeout(() => (el.scrollTop = el.scrollHeight));
+    });
+  }
 
   send(text = this.question): void {
     const message = text.trim();
