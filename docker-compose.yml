@@ -88,6 +88,7 @@ services:
     environment:
       <<: *java-env
       PORT: 8888
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-local-a-remplacer-en-production-32o}
     depends_on:
       config-service: { condition: service_healthy }
 
