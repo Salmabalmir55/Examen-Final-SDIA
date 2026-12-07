@@ -1,0 +1,15 @@
+target/
+*.class
+*.log
+logs/
+work/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+node_modules/
+frontend/dist/
+.env
+*.mv.db
+*.trace.db
+data/
