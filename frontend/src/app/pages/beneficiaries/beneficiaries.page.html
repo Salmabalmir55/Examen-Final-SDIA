@@ -1,0 +1,64 @@
+<section class="page-head">
+  <h1>Bénéficiaires</h1>
+  <p>Ajoutez les personnes physiques ou morales à qui vous envoyez des virements.</p>
+</section>
+
+<div class="grid">
+  <form class="card" (ngSubmit)="save()" #f="ngForm">
+    <h2>{{ editingId() ? 'Modifier le bénéficiaire' : 'Nouveau bénéficiaire' }}</h2>
+    <div class="row">
+      <label>Prénom
+        <input name="firstName" [(ngModel)]="form.firstName" required maxlength="80" autocomplete="off" />
+      </label>
+      <label>Nom
+        <input name="lastName" [(ngModel)]="form.lastName" required maxlength="80" autocomplete="off" />
+      </label>
+    </div>
+    <label>RIB (24 chiffres)
+      <input name="rib" [(ngModel)]="form.rib" required inputmode="numeric" placeholder="007780000123456789012396" />
+    </label>
+    <fieldset>
+      <legend>Type de personne</legend>
+      <label class="inline"><input type="radio" name="type" value="PHYSICAL" [(ngModel)]="form.type" /> Physique</label>
+      <label class="inline"><input type="radio" name="type" value="LEGAL" [(ngModel)]="form.type" /> Morale</label>
+    </fieldset>
+    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    @if (success()) { <p class="alert ok" role="status">{{ success() }}</p> }
+    <div class="actions">
+      <button type="submit" [disabled]="f.invalid || saving()">{{ saving() ? 'Envoi…' : (editingId() ? 'Enregistrer' : 'Ajouter') }}</button>
+      @if (editingId()) { <button type="button" class="ghost" (click)="cancelEdit()">Annuler</button> }
+    </div>
+  </form>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2>Liste</h2>
+      <form class="search" (ngSubmit)="load()">
+        <input name="keyword" [(ngModel)]="keyword" placeholder="Rechercher (nom, prénom, RIB)" aria-label="Rechercher un bénéficiaire" />
+        <button type="submit" class="ghost">Rechercher</button>
+      </form>
+    </div>
+    @if (loading()) { <p class="muted">Chargement…</p> }
+    @else if (items().length === 0) { <p class="muted">Aucun bénéficiaire.</p> }
+    @else {
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nom</th><th>RIB</th><th>Type</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            @for (b of items(); track b.id) {
+              <tr>
+                <td>{{ b.firstName }} {{ b.lastName }}</td>
+                <td class="mono">{{ b.rib }}</td>
+                <td><span class="badge">{{ labels[b.type] }}</span></td>
+                <td class="row-actions">
+                  <button class="ghost small" (click)="edit(b)">Modifier</button>
+                  <button class="danger small" (click)="remove(b)">Supprimer</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>
