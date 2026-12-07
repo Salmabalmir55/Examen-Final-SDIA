@@ -1,11 +1,12 @@
-# Banque POC — Bénéficiaires, virements et assistant MCP
+# Banque POC : Bénéficiaires, virements et assistant MCP
 
-Examen « Systèmes distribués agentiques » — Master SDIA, ENSET (Pr. M. Youssfi).
+Examen « Systèmes distribués agentiques », Master SDIA, ENSET (Pr. M. Youssfi).
 
 Preuve de concept d'une application bancaire en **microservices** :
 - gestion des bénéficiaires et des virements en **CQRS / Event Sourcing** avec Axon Framework et Axon Server ;
 - un **assistant conversationnel** qui interroge la partie lecture via le protocole **MCP** ;
-- un frontend **Angular** qui passe exclusivement par la passerelle.
+- un frontend **Angular** qui passe exclusivement par la passerelle ;
+- une **sécurité par jetons JWT** avec contrôle d'accès par rôle à la passerelle.
 
 Le rapport complet se trouve dans [`docs/rapport.md`](docs/rapport.md) (version PDF : [`docs/rapport.pdf`](docs/rapport.pdf)).
 
@@ -23,22 +24,22 @@ Réaliser un POC respectant l'énoncé de l'examen :
 
 | Exigence de l'énoncé | État |
 |---|---|
-| Q1 — Projet Maven multi-modules, commits réguliers, dépôt public | Fait |
-| Q2 — Architecture technique et diagramme de classes | Fait (README + rapport) |
-| Q3 — Service bénéficiaires CQRS/ES, validation du RIB par méthode privée simulée | Fait |
-| Q4 — Service virements CQRS/ES, montant > 100 DH, contrôle de solde simulé, transitions d'état testées | Fait |
-| Q5 — `chat-bot-service` interrogeant le côté lecture via MCP | Fait (7 outils MCP) |
-| Q6 — Discovery (Eureka), Gateway (Spring Cloud Gateway réactive), Config | Fait |
-| Q7 — Frontend Angular via la passerelle | Fait |
-| Q8 — Docker, Docker Compose, pipeline CI/CD | Fait (GitHub Actions + GHCR) |
-| Q9 — Solution de sécurité | Proposée et décrite dans le rapport (non implémentée, comme autorisé par l'énoncé) |
+| Q1 : Projet Maven multi-modules, commits réguliers, dépôt public | Fait |
+| Q2 : Architecture technique et diagramme de classes | Fait (README + rapport) |
+| Q3 : Service bénéficiaires CQRS/ES, validation du RIB par méthode privée simulée | Fait |
+| Q4 : Service virements CQRS/ES, montant > 100 DH, contrôle de solde simulé, transitions d'état testées | Fait |
+| Q5 : `chat-bot-service` interrogeant le côté lecture via MCP | Fait (7 outils MCP) |
+| Q6 : Discovery (Eureka), Gateway (Spring Cloud Gateway réactive), Config | Fait |
+| Q7 : Frontend Angular via la passerelle | Fait |
+| Q8 : Docker, Docker Compose, pipeline CI/CD | Fait (GitHub Actions + GHCR) |
+| Q9 : Solution de sécurité | Réalisée : authentification JWT et rôles à la passerelle, connexion Angular ; mTLS et Keycloak proposés pour la production |
 
 ## 3. Architecture
 
 ```mermaid
 flowchart LR
-  U[Navigateur<br/>Angular] -->|/api| N[Nginx :4200]
-  N --> G[gateway-service<br/>:8888 réactive]
+  U[Navigateur<br/>Angular] -->|/api + JWT| N[Nginx :4200]
+  N --> G[gateway-service<br/>:8888 réactive<br/>JWT + rôles]
   G -->|lb://| B[beneficiary-service<br/>:8201]
   G -->|lb://| T[transfer-service<br/>:8202]
   G -->|lb://| C[chat-bot-service<br/>:8203]
@@ -195,10 +196,29 @@ Toute autre transition est refusée avec le message `Transition interdite : X ->
   - la configuration propre à chaque service : routes de la passerelle, H2, MCP.
 - **gateway-service** : Spring Cloud Gateway réactive (WebFlux) avec des routes `lb://` résolues par Eureka.
 
+### Sécurité
+
+- **Authentification** : `POST /api/auth/login` vérifie l'identifiant et le mot de passe (BCrypt) et délivre un **jeton JWT signé** (HS256, durée de 8 h) contenant les rôles.
+- **Contrôle du jeton** : la passerelle est un *OAuth2 Resource Server* réactif. Elle vérifie la signature, l'émetteur et l'expiration de chaque requête ; sans jeton valide, elle répond `401`.
+- **Contrôle d'accès par rôle** :
+
+| Action | `USER` (client) | `ADMIN` |
+|---|---|---|
+| Consulter bénéficiaires et virements, historique Event Store | oui | oui |
+| Créer un virement, utiliser l'assistant | oui | oui |
+| Créer, modifier, supprimer un bénéficiaire | non (`403`) | oui |
+| Exécuter, rejeter ou annuler un virement | non (`403`) | oui |
+
+- **Isolement** : dans Docker Compose, seuls la passerelle, le frontend et les consoles d'administration sont exposés ; les services métier ne sont joignables que par le réseau interne.
+- **Secrets** : la clé de signature (`JWT_SECRET`) et la clé OpenAI sont fournies par l'environnement (`.env`, non versionné).
+
 ## 12. Points d'accès de l'API (via la passerelle :8888)
+
+Toutes les routes, sauf la connexion, exigent l'en-tête `Authorization: Bearer <jeton>`.
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
+| POST | `/api/auth/login` | connexion `{username, password}` → `{token, roles, expiresAt}` |
 | POST | `/api/beneficiaries` | créer un bénéficiaire (201 `{id}`) |
 | PUT | `/api/beneficiaries/{id}` | modifier |
 | DELETE | `/api/beneficiaries/{id}` | supprimer |
@@ -217,7 +237,7 @@ Les erreurs métier sont renvoyées en `400 {"error": "..."}` avec un message en
 
 ## 13. Frontend Angular
 
-Trois pages accessibles depuis la barre de navigation, toutes appelant `/api/**` (proxy vers la passerelle) :
+Une page de **connexion**, puis trois pages protégées accessibles depuis la barre de navigation, toutes appelant `/api/**` (proxy vers la passerelle). Un intercepteur HTTP ajoute le jeton à chaque appel ; une garde de routes renvoie vers la connexion si la session est absente ou expirée. Les boutons réservés à l'administrateur sont masqués pour un client.
 - **Bénéficiaires** : liste, recherche, création, modification, suppression ;
 - **Virements** : création, filtre par état, boutons de transition, historique des événements de l'Event Store ;
 - **Assistant** : conversation avec le chatbot et questions suggérées.
@@ -232,8 +252,15 @@ Trois pages accessibles depuis la barre de navigation, toutes appelant `/api/**`
 ## 15. Configuration
 
 ```bash
-cp .env.example .env    # puis renseigner OPENAI_API_KEY
+cp .env.example .env    # puis renseigner OPENAI_API_KEY et JWT_SECRET
 ```
+
+Comptes de démonstration (mots de passe stockés en BCrypt dans `config-repo/gateway-service.properties`) :
+
+| Identifiant | Mot de passe | Rôle |
+|---|---|---|
+| `client` | `client123` | USER |
+| `admin` | `admin123` | ADMIN |
 
 ## 16. Lancement avec Docker Compose (recommandé)
 
@@ -264,7 +291,7 @@ cd frontend && npm ci && npx ng serve   # http://localhost:4200
 
 ```bash
 mvn -B test                       # tests unitaires des agrégats (Axon AggregateTestFixture)
-python scripts/smoke-test.py      # 13 vérifications de bout en bout via la passerelle
+python scripts/smoke-test.py      # 21 vérifications de bout en bout via la passerelle (sécurité + métier)
 ```
 
 | Suite | Résultat |
@@ -272,7 +299,7 @@ python scripts/smoke-test.py      # 13 vérifications de bout en bout via la pas
 | `TransferStatusTest` (common-api) | 4 / 4 |
 | `BeneficiaryAggregateTest` | 8 / 8 |
 | `TransferAggregateTest` | 13 / 13 |
-| Scénario de bout en bout (local et Docker Compose) | 13 / 13 |
+| Scénario de bout en bout sur Docker Compose (8 contrôles de sécurité + 13 métier) | 21 / 21 |
 | Pipeline GitHub Actions | vert |
 
 ## 19. CI/CD
@@ -285,6 +312,17 @@ Le fichier `.github/workflows/ci.yml` comporte trois jobs :
 ## 20. Captures d'écran
 
 Captures réelles de la plateforme, prises sur la pile en fonctionnement (dossier [`docs/screenshots/`](docs/screenshots)).
+
+### Connexion et rôles
+
+![Connexion refusée](docs/screenshots/12-connexion-refusee.png)
+*Page de connexion : mot de passe incorrect refusé.*
+
+![Client en consultation](docs/screenshots/13-client-consultation.png)
+*Profil client : bénéficiaires en lecture seule, gestion réservée à l'administrateur.*
+
+![Administrateur](docs/screenshots/14-admin-virements.png)
+*Profil administrateur connecté.*
 
 ### Bénéficiaires
 
@@ -313,7 +351,7 @@ Captures réelles de la plateforme, prises sur la pile en fonctionnement (dossie
 ![Assistant MCP](docs/screenshots/06-assistant-mcp.png)
 *Assistant répondant à partir des outils MCP du côté lecture.*
 
-### Services techniques, mobile et CI
+### Services techniques et mobile
 
 ![Eureka](docs/screenshots/08-eureka-services.png)
 *Tableau de bord Eureka : tous les services enregistrés.*
@@ -322,17 +360,13 @@ Captures réelles de la plateforme, prises sur la pile en fonctionnement (dossie
 
 *Page des virements sur mobile.*
 
-![CI GitHub Actions](docs/screenshots/11-ci-github-actions.png)
-*Pipeline CI/CD GitHub Actions : toutes les exécutions réussies.*
-
 ## 21. Limites connues
 
 - Les projections de lecture sont en H2 en mémoire : elles sont reconstruites par rejeu au démarrage, la source de vérité restant Axon Server.
 - La validation du RIB et le solde sont **simulés**, comme le demande l'énoncé.
-- La sécurité (Q9) est proposée mais non implémentée.
+- La sécurité repose sur des comptes en configuration et une clé de signature partagée ; en production, un fournisseur d'identité (Keycloak) et le mTLS entre services sont recommandés (voir le rapport).
 - Axon Server `latest` provoquait des blocages de commandes : la version a été fixée à **2024.2.4** et Axon Framework à **4.11.3**.
-- Le dépôt est public et ne porte pas le nom suggéré par l'énoncé (`nom-prenom-examen-sd-enset`), par choix de l'étudiante.
 
 ## 22. Auteure
 
-**Salma Balmir** — Master SDIA, ENSET Mohammedia.
+**Salma Balmir**, Master SDIA, ENSET Mohammedia.

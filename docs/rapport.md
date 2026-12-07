@@ -1,10 +1,10 @@
-# Rapport technique — Banque POC en microservices CQRS/ES avec assistant MCP
+# Rapport technique : Banque POC en microservices CQRS/ES avec assistant MCP
 
-**Examen :** Systèmes distribués agentiques — Master SDIA, ENSET Mohammedia
-**Enseignant :** Pr. Mohamed Youssfi
-**Étudiante :** Salma Balmir
-**Date :** 7 décembre 2026
-**Dépôt :** https://github.com/Salmabalmir55/Examen-Final-SDIA
+**Examen :** Systèmes distribués agentiques, Master SDIA, ENSET Mohammedia  
+**Enseignant :** Pr. Mohamed Youssfi  
+**Étudiante :** Salma Balmir  
+**Date :** 7 décembre 2026  
+**Dépôt :** https://github.com/Salmabalmir55/Examen-Final-SDIA  
 
 ---
 
@@ -25,7 +25,7 @@ Une banque souhaite une preuve de concept (POC) pour gérer les **bénéficiaire
 4. Mettre en place les services techniques : découverte, passerelle, configuration (Q6).
 5. Fournir un frontend Angular passant par la passerelle (Q7).
 6. Conteneuriser et automatiser la livraison (Q8).
-7. Proposer une solution de sécurité (Q9).
+7. Proposer et mettre en œuvre une solution de sécurité (Q9).
 
 ### 1.3 Démarche
 
@@ -48,12 +48,13 @@ Une banque souhaite une preuve de concept (POC) pour gérer les **bénéficiaire
 | BF5 | Gérer le cycle de vie d'un virement : PENDING, EXECUTED, REJECTED, CANCELED. |
 | BF6 | Consulter l'historique des événements d'un agrégat (Event Store). |
 | BF7 | Interroger un assistant en langage naturel sur les bénéficiaires et les virements. |
+| BF8 | S'authentifier ; seul un administrateur gère les bénéficiaires et change l'état des virements. |
 
 ### 2.2 Besoins non fonctionnels
 
 - **Découplage** : services indépendants, découverts dynamiquement (Eureka) et configurés de façon centralisée.
 - **Traçabilité** : chaque changement d'état est un événement immuable et rejouable.
-- **Point d'entrée unique** : le frontend ne connaît que la passerelle.
+- **Point d'entrée unique et sécurisé** : le frontend ne connaît que la passerelle, qui authentifie chaque requête.
 - **Portabilité** : lancement complet par `docker compose up`.
 - **Qualité** : tests automatisés et pipeline CI.
 - **Sûreté de l'assistant** : outils MCP en lecture seule ; l'assistant n'invente aucune donnée.
@@ -73,8 +74,8 @@ Une banque souhaite une preuve de concept (POC) pour gérer les **bénéficiaire
 
 ```mermaid
 flowchart LR
-  U[Navigateur Angular] -->|/api| N[Nginx :4200]
-  N --> G[gateway-service :8888]
+  U[Navigateur Angular] -->|/api + JWT| N[Nginx :4200]
+  N --> G[gateway-service :8888 JWT + rôles]
   G -->|lb://| B[beneficiary-service :8201]
   G -->|lb://| T[transfer-service :8202]
   G -->|lb://| C[chat-bot-service :8203]
@@ -89,7 +90,7 @@ flowchart LR
   B & T & C & G -.-> CF[Config :9999]
 ```
 
-*Figure 1 — Architecture technique de la solution.*
+*Figure 1. Architecture technique de la solution.*
 
 **Rôle de chaque composant :**
 - **Axon Server** joue deux rôles :
@@ -198,7 +199,7 @@ classDiagram
   ChatController ..> TransferMcpTools : MCP
 ```
 
-*Figure 2 — Diagramme de classes global.*
+*Figure 2. Diagramme de classes global.*
 
 ### 3.4 Flux CQRS d'une création de virement
 
@@ -224,7 +225,7 @@ sequenceDiagram
   TC-->>F: 201 {id}
 ```
 
-*Figure 3 — Séquence de création d'un virement.*
+*Figure 3. Séquence de création d'un virement.*
 
 ### 3.5 Machine à états d'un virement (Q4)
 
@@ -240,7 +241,7 @@ stateDiagram-v2
   CANCELED --> [*]
 ```
 
-*Figure 4 — Transitions d'état autorisées.*
+*Figure 4. Transitions d'état autorisées.*
 
 ---
 
@@ -330,11 +331,36 @@ Ce sont les versions installées sur le poste, comme le demande la consigne.
   - job `frontend` : `npm ci` puis `ng build` ;
   - job `docker` : `docker compose build` et, sur `main`, publication des images dans GHCR.
 
-### 4.8 Gestion de version (Q1)
+### 4.8 Sécurité (Q9)
 
-- Dépôt public : https://github.com/Salmabalmir55/Examen-Final-SDIA.
-- L'historique compte près de trente commits au format *Conventional Commits* en français, poussés au fur et à mesure.
-- **Écart avec l'énoncé** : le nom (`Examen-Final-SDIA`) et la visibilité publique ont été choisis par l'étudiante. L'énoncé suggérait un dépôt `nom-prenom-examen-sd-enset`, rendu public en fin d'examen.
+La sécurité est **implémentée à la passerelle**, point d'entrée unique de l'application.
+
+- **Authentification** :
+  - `POST /api/auth/login` vérifie l'identifiant et le mot de passe avec un `UserDetailsRepositoryReactiveAuthenticationManager` ; les mots de passe sont stockés en **BCrypt** dans la configuration centralisée.
+  - En cas de succès, la passerelle délivre un **jeton JWT signé** (HS256) contenant l'émetteur, l'utilisateur, la date d'expiration (8 h) et la revendication `roles`.
+- **Validation des jetons** :
+  - `gateway-service` est un *OAuth2 Resource Server* réactif (`spring-boot-starter-oauth2-resource-server`) ;
+  - chaque requête est contrôlée : signature, émetteur `bank-gateway`, expiration ; la session est sans état (aucun cookie, pas de CSRF à gérer).
+- **Contrôle d'accès par rôle** (`SecurityWebFilterChain`) :
+
+| Action | USER | ADMIN |
+|---|---|---|
+| Consultation (bénéficiaires, virements, Event Store) | oui | oui |
+| Créer un virement, utiliser l'assistant | oui | oui |
+| Créer, modifier, supprimer un bénéficiaire | non (403) | oui |
+| Changer l'état d'un virement | non (403) | oui |
+| Endpoints d'administration `actuator` (hors `health`) | non | oui |
+
+- **Frontend** :
+  - page de connexion ;
+  - `AuthService` (session en `sessionStorage`, contrôle de l'expiration) ;
+  - intercepteur HTTP qui ajoute `Authorization: Bearer` et renvoie vers la connexion sur `401` ;
+  - garde de routes ;
+  - boutons d'administration masqués pour un client (le serveur reste seul juge).
+- **Protection des communications internes** :
+  - dans Docker Compose, les services métier n'exposent aucun port sur l'hôte : ils ne sont joignables que par le réseau interne, via la passerelle ;
+  - le chatbot n'accède aux données que par des outils MCP en lecture seule.
+- **Secrets** : `JWT_SECRET` et `OPENAI_API_KEY` proviennent de l'environnement (`.env` non versionné) ; la clé de signature doit faire au moins 32 octets, sinon la passerelle refuse de démarrer.
 
 ---
 
@@ -369,9 +395,16 @@ Cas couverts :
 
 ### 5.2 Test de bout en bout via la passerelle
 
-Le script `scripts/smoke-test.py` enchaîne 13 vérifications HTTP réelles sur la passerelle. Il a été exécuté sur la pile locale puis sur la pile Docker Compose. Sortie de la pile Docker :
+Le script `scripts/smoke-test.py` enchaîne 21 vérifications HTTP réelles sur la passerelle : 8 contrôles de sécurité puis 13 contrôles métier. Sortie sur la pile Docker Compose :
 
 ```
+[OK] Acces sans jeton refuse -> 401
+[OK] Mauvais mot de passe refuse -> 401 {'error': 'Identifiant ou mot de passe incorrect'}
+[OK] Connexion du client -> 200
+[OK] Client : consultation autorisee -> 200
+[OK] Client : creation de beneficiaire interdite -> 403
+[OK] Jeton falsifie refuse -> 401
+[OK] Connexion de l'administrateur -> 200
 [OK] Creation d'un beneficiaire valide -> 201
 [OK] Projection du beneficiaire
 [OK] RIB avec cle invalide refuse -> 400 {'error': 'RIB invalide : 24 chiffres attendus avec une clé valide'}
@@ -381,12 +414,13 @@ Le script `scripts/smoke-test.py` enchaîne 13 vérifications HTTP réelles sur 
 [OK] Virement normal cree -> 201
 [OK] Virement normal en attente
 [OK] Virement instantane execute immediatement
+[OK] Client : changement d'etat interdit -> 403
 [OK] Transition PENDING -> EXECUTED -> 200
 [OK] Transition EXECUTED -> CANCELED refusee -> 400 {'error': 'Transition interdite : EXECUTED -> CANCELED'}
 [OK] Event Store : creation puis changement d'etat
 [OK] Suppression du beneficiaire de test -> 200
 
-13/13 verifications reussies
+21/21 verifications reussies
 ```
 
 ### 5.3 Déploiement Docker Compose
@@ -405,39 +439,42 @@ gateway-service       Up 7 minutes (healthy)  0.0.0.0:8888->8888/tcp
 transfer-service      Up 7 minutes (healthy)
 ```
 
-**Test de l'assistant dans Docker** : un appel à `POST localhost:4200/api/chat` (frontend Nginx → passerelle → chatbot → MCP) a répondu HTTP 200 en 12,7 s. La réponse donnait le nombre et le montant total des virements exécutés, conformes aux données présentes. `GET /api/chat/tools` liste bien 7 outils.
+**Test de l'assistant dans Docker** : un appel authentifié à `POST localhost:4200/api/chat` (frontend Nginx → passerelle → chatbot → MCP) a répondu HTTP 200 en 12,7 s. La réponse donnait le nombre et le montant total des virements exécutés, conformes aux données présentes. `GET /api/chat/tools` liste bien 7 outils.
 
 ### 5.4 Captures d'écran
 
-![Figure 5](screenshots/02-beneficiaires-liste.png)
-*Figure 5 — Liste des bénéficiaires (personne physique et morale), avec recherche et actions.*
+![Figure 5](screenshots/12-connexion-refusee.png)
+*Figure 5. Page de connexion : mot de passe incorrect refusé par la passerelle.*
 
-![Figure 6](screenshots/03-beneficiaire-rib-invalide.png)
-*Figure 6 — Création refusée : le RIB saisi a une clé invalide (validation par la méthode privée simulée).*
+![Figure 6](screenshots/13-client-consultation.png)
+*Figure 6. Profil client : bénéficiaires en lecture seule, gestion réservée à l'administrateur.*
 
-![Figure 7](screenshots/04-virement-cree-en-attente.png)
-*Figure 7 — Virement normal créé, en attente (PENDING).*
+![Figure 7](screenshots/02-beneficiaires-liste.png)
+*Figure 7. Profil administrateur : liste des bénéficiaires (personne physique et morale), avec recherche et actions.*
 
-![Figure 8](screenshots/04-virements-liste.png)
-*Figure 8 — Historique des virements avec badges d'état et filtre.*
+![Figure 8](screenshots/03-beneficiaire-rib-invalide.png)
+*Figure 8. Création refusée : le RIB saisi a une clé invalide (validation par la méthode privée simulée).*
 
-![Figure 9](screenshots/05-virement-execute-event-store.png)
-*Figure 9 — Virement exécuté et ses événements lus depuis l'Event Store (création puis changement d'état).*
+![Figure 9](screenshots/04-virement-cree-en-attente.png)
+*Figure 9. Virement normal créé, en attente (PENDING).*
 
-![Figure 10](screenshots/07-virement-rejete.png)
-*Figure 10 — Virement de 2 500 DH rejeté : `TransferCreatedEvent` (En attente) puis `TransferStatusChangedEvent` (Rejeté). Les actions disparaissent car l'état est final.*
+![Figure 10](screenshots/04-virements-liste.png)
+*Figure 10. Historique des virements avec badges d'état et filtre.*
 
-![Figure 11](screenshots/06-assistant-mcp.png)
-*Figure 11 — Assistant conversationnel répondant à partir des outils MCP du côté lecture.*
+![Figure 11](screenshots/05-virement-execute-event-store.png)
+*Figure 11. Virement exécuté et ses événements lus depuis l'Event Store (création puis changement d'état).*
 
-![Figure 12](screenshots/08-eureka-services.png)
-*Figure 12 — Tableau de bord Eureka : passerelle, configuration, services métier et chatbot enregistrés.*
+![Figure 12](screenshots/07-virement-rejete.png)
+*Figure 12. Virement de 2 500 DH rejeté : `TransferCreatedEvent` (En attente) puis `TransferStatusChangedEvent` (Rejeté). Les actions disparaissent car l'état est final.*
 
-![Figure 13](screenshots/10-mobile-virements.png)
-*Figure 13 — Page des virements en affichage mobile.*
+![Figure 13](screenshots/06-assistant-mcp.png)
+*Figure 13. Assistant conversationnel répondant à partir des outils MCP du côté lecture.*
 
-![Figure 14](screenshots/11-ci-github-actions.png)
-*Figure 14 — Exécutions du pipeline CI/CD GitHub Actions, toutes réussies.*
+![Figure 14](screenshots/08-eureka-services.png)
+*Figure 14. Tableau de bord Eureka : passerelle, configuration, services métier et chatbot enregistrés.*
+
+![Figure 15](screenshots/10-mobile-virements.png)
+*Figure 15. Page des virements en affichage mobile.*
 
 ### 5.5 Problèmes rencontrés et solutions
 
@@ -447,8 +484,8 @@ transfer-service      Up 7 minutes (healthy)
 | Les commandes réussies ne renvoyaient jamais de réponse | Sans config-service, Axon utilisait XStream, qui refusait les records (`ForbiddenClassException`) | Sérialiseur Jackson déclaré aussi localement dans chaque service (repli) |
 | Message d'erreur préfixé par Axon | `CommandExecutionException` distante | Préfixe retiré dans `GlobalExceptionHandler` |
 | Liste vide juste après une création | Projections asynchrones (cohérence à terme) | Double rafraîchissement côté frontend |
-| Ports 8081–8083 et 8080 déjà occupés sur le poste | Autres conteneurs | Services sur 8201–8203, frontend sur 4200 |
-| Tableau de bord Axon Server illisible en capture | Polices de l'interface non chargées dans le navigateur de test | L'historique Event Store est montré via l'API de l'application (Figures 9 et 10) |
+| Ports 8081 à 8083 et 8080 déjà occupés sur le poste | Autres conteneurs | Services sur 8201 à 8203, frontend sur 4200 |
+| Commande expirée (`TimeoutException`) sous forte charge mémoire | Poste limité en RAM avec 8 conteneurs | Test rejoué avec succès ; en production, dimensionner la mémoire des conteneurs |
 
 ---
 
@@ -466,11 +503,11 @@ transfer-service      Up 7 minutes (healthy)
 | Q6 | Eureka, Config natif, Gateway réactive avec routes `lb://`. |
 | Q7 | Frontend Angular passant uniquement par la passerelle. |
 | Q8 | Dockerfiles, `docker-compose.yml` avec *healthchecks*, pipeline GitHub Actions (tests, build, images GHCR). |
-| Q9 | Solution de sécurité proposée ci-dessous. |
+| Q9 | Sécurité réalisée : JWT et rôles à la passerelle, connexion Angular (§4.8) ; renforcement proposé pour la production (§6.2). |
 
-### 6.2 Proposition de sécurité (Q9)
+### 6.2 Sécurité : réalisé et renforcement pour la production (Q9)
 
-La solution n'est pas implémentée dans le POC ; l'énoncé autorise une description.
+Le POC implémente déjà l'authentification JWT, le contrôle d'accès par rôle à la passerelle et l'isolement réseau des services (§4.8). Pour une mise en production, l'architecture cible est la suivante.
 
 **1. Authentification : OAuth2 / OpenID Connect avec Keycloak**
 - Un realm `bank` avec deux clients :
@@ -485,9 +522,9 @@ La solution n'est pas implémentée dans le POC ; l'énoncé autorise une descri
 
 **3. Contrôle d'accès (RBAC et règles métier)**
 - Rôles :
-  - `CLIENT` : consulter ses bénéficiaires et virements, créer un virement ;
+  - `USER` (déjà en place) : consulter, créer un virement ;
   - `AGENT` : exécuter, rejeter ou annuler un virement ;
-  - `ADMIN` : gestion complète.
+  - `ADMIN` (déjà en place) : gestion complète.
 - Mise en œuvre : `@PreAuthorize` sur les contrôleurs de commandes, et filtrage du modèle de lecture par identifiant client (claim `sub`).
 - Les métadonnées des commandes Axon portent l'identité de l'utilisateur : l'agrégat peut vérifier l'appartenance, et l'Event Store devient un journal d'audit.
 
@@ -517,25 +554,25 @@ flowchart LR
   S -->|TLS + jeton| AX[(Axon Server)]
 ```
 
-*Figure 15 — Architecture de sécurité proposée.*
+*Figure 16. Architecture de sécurité proposée.*
 
 ### 6.3 Limites
 
 - Les projections de lecture sont en mémoire. En production, PostgreSQL et des *snapshots* d'agrégats seraient préférables.
 - La validation du RIB et le solde sont simulés, conformément à l'énoncé. Le solde n'est pas débité réellement.
 - Les tests d'intégration automatisés en CI se limitent aux tests unitaires. Le scénario de bout en bout est exécuté manuellement par script.
-- La sécurité est seulement décrite.
+- Les comptes sont définis en configuration et la clé de signature est partagée (HS256) : un fournisseur d'identité (Keycloak, signature RS256) et le mTLS restent à mettre en place.
 
 ### 6.4 Perspectives
 
-- Implémenter Keycloak et le RBAC décrits en §6.2.
+- Remplacer les comptes en configuration par Keycloak et ajouter le mTLS décrits en §6.2.
 - Ajouter une saga pour orchestrer l'exécution réelle d'un virement (débit/crédit) avec compensation.
 - Ajouter des tests d'intégration avec Testcontainers (Axon Server) dans la CI.
 - Proposer le déploiement Kubernetes et l'observabilité (traces distribuées, métriques Prometheus).
 
 ### 6.5 Conclusion
 
-Le POC répond aux questions Q1 à Q8 avec une solution fonctionnelle, testée et conteneurisée :
+Le POC répond aux questions Q1 à Q9 avec une solution fonctionnelle, testée et conteneurisée :
 - **CQRS/ES** : il sépare clairement écriture et lecture et garde un historique complet et rejouable de chaque bénéficiaire et virement.
 - **MCP** : il donne à un assistant conversationnel un accès contrôlé et en lecture seule à ces données, sans couplage direct aux bases.
-- **Q9** : la sécurité est proposée sous la forme d'une architecture OAuth2/OIDC avec mTLS, prête à être implémentée.
+- **Q9** : la sécurité est opérationnelle (JWT, rôles, isolement des services) et son renforcement pour la production est décrit (OAuth2/OIDC avec Keycloak, mTLS).
