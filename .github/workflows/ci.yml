@@ -1,0 +1,72 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  backend:
+    name: Compilation et tests Maven
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compilation et tests unitaires des agrégats
+        run: mvn -B verify
+      - name: Conserver les jars
+        uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: "*/target/*.jar"
+
+  frontend:
+    name: Compilation Angular
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx ng build --configuration production
+
+  docker:
+    name: Images Docker
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: jars
+      - name: Validation de docker-compose.yml
+        run: docker compose config -q
+      - name: Construction des images
+        run: docker compose build
+      - name: Publication sur GitHub Container Registry (branche main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          for s in discovery-service config-service gateway-service beneficiary-service transfer-service chat-bot-service frontend; do
+            image=$(docker compose images -q "$s" 2>/dev/null || true)
+            local_tag="$(basename "$PWD" | tr '[:upper:]' '[:lower:]')-$s"
+            docker tag "$local_tag" "ghcr.io/$owner/bank-$s:${{ github.sha }}"
+            docker tag "$local_tag" "ghcr.io/$owner/bank-$s:latest"
+            docker push "ghcr.io/$owner/bank-$s:${{ github.sha }}"
+            docker push "ghcr.io/$owner/bank-$s:latest"
+          done
