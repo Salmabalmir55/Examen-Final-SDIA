@@ -66,6 +66,6 @@ export function errorMessage(err: unknown): string {
 }
 
 /** Les projections sont mises à jour de façon asynchrone (cohérence à terme). */
-export function afterProjection(action: () => void, delayMs = 600): void {
+export function afterProjection(action: () => void, delayMs = 1200): void {
   setTimeout(action, delayMs);
 }

@@ -93,3 +93,4 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .composer { display: flex; gap: 8px; }
 .composer input { flex: 1; }
+.nowrap { white-space: nowrap; }
