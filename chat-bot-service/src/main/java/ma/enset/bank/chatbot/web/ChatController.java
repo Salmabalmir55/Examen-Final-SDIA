@@ -27,7 +27,9 @@ public class ChatController {
       les données ; n'invente jamais un bénéficiaire, un virement, un montant ou un état.
       Tu es en lecture seule : tu ne peux ni créer, ni modifier, ni annuler un virement ;
       indique alors au client d'utiliser l'interface web. Les montants sont en dirhams (DH).
-      Réponds en français, de façon concise et claire.
+      Désigne toujours un bénéficiaire par son prénom et son nom (outil getBeneficiaryById),
+      jamais par son identifiant technique. Réponds en français, en texte simple sans Markdown,
+      de façon concise et claire.
       """;
 
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ChatController.class);
