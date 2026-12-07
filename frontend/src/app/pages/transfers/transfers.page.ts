@@ -37,12 +37,30 @@ export class TransfersPage implements OnInit {
   filter: TransferStatus | '' = '';
   form: TransferRequest = this.emptyForm();
 
+  readonly beneficiariesLoaded = signal(false);
+
   ngOnInit(): void {
-    this.api.beneficiaries().subscribe({ next: (b) => this.beneficiaries.set(b) });
     this.load();
   }
 
+  private loadBeneficiaries(): void {
+    this.api.beneficiaries().subscribe({
+      next: (b) => {
+        this.beneficiaries.set(b);
+        this.beneficiariesLoaded.set(true);
+      },
+    });
+  }
+
+  /** Nom du bénéficiaire ; « supprimé » seulement si la liste a bien été chargée. */
+  beneficiaryName(id: string): string {
+    const name = this.beneficiaryNames().get(id);
+    if (name) return name;
+    return this.beneficiariesLoaded() ? 'Bénéficiaire supprimé' : `Bénéficiaire ${id.slice(0, 8)}`;
+  }
+
   load(): void {
+    if (!this.beneficiariesLoaded()) this.loadBeneficiaries();
     this.loading.set(true);
     this.api.transfers(this.filter).subscribe({
       next: (list) => {

@@ -58,7 +58,7 @@
             @for (t of transfers(); track t.id) {
               <tr>
                 <td class="nowrap">{{ t.date | date: 'dd/MM/yyyy' }}<br /><small class="muted">{{ t.date | date: 'HH:mm' }}</small></td>
-                <td>{{ beneficiaryNames().get(t.beneficiaryId) ?? 'Bénéficiaire supprimé' }}<br /><small class="muted">{{ t.description }}</small></td>
+                <td>{{ beneficiaryName(t.beneficiaryId) }}<br /><small class="muted">{{ t.description }}</small></td>
                 <td class="num">{{ t.amount | number: '1.2-2' }} DH</td>
                 <td>{{ t.type === 'INSTANT' ? 'Instantané' : 'Normal' }}</td>
                 <td><span class="status" [class]="'status ' + t.status.toLowerCase()">{{ statusLabels[t.status] }}</span></td>
