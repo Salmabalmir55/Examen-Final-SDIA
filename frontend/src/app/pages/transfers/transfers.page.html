@@ -77,13 +77,13 @@
     @if (history(); as h) {
       <div class="events">
         <div class="toolbar"><h3>Event Store — virement {{ h.id.slice(0, 8) }}</h3><button class="ghost small" (click)="history.set(null)">Fermer</button></div>
-        <ol>
+        <ul class="plain">
           @for (e of h.events; track e.sequence) {
             <li><strong>{{ e.sequence }}. {{ e.type }}</strong> <small class="muted">{{ e.timestamp | date: 'dd/MM HH:mm:ss' }}</small>
               @if (e.payload['status']) { — état {{ statusLabel(e.payload['status']) }} }
             </li>
           }
-        </ol>
+        </ul>
       </div>
     }
   </div>
