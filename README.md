@@ -284,13 +284,46 @@ Le fichier `.github/workflows/ci.yml` comporte trois jobs :
 
 ## 20. Captures d'écran
 
-Les captures réelles se trouvent dans [`docs/screenshots/`](docs/screenshots) :
-- bénéficiaires et RIB invalide ;
-- virement en attente, exécuté et rejeté, avec l'historique Event Store ;
-- assistant MCP ;
-- Eureka ;
-- vue mobile ;
-- CI.
+Captures réelles de la plateforme, prises sur la pile en fonctionnement (dossier [`docs/screenshots/`](docs/screenshots)).
+
+### Bénéficiaires
+
+![Liste des bénéficiaires](docs/screenshots/02-beneficiaires-liste.png)
+*Liste des bénéficiaires (personne physique et morale), avec recherche et actions.*
+
+![RIB invalide](docs/screenshots/03-beneficiaire-rib-invalide.png)
+*Création refusée : clé de RIB invalide (méthode privée de validation simulée).*
+
+### Virements
+
+![Virement en attente](docs/screenshots/04-virement-cree-en-attente.png)
+*Virement normal créé, en attente (PENDING).*
+
+![Historique des virements](docs/screenshots/04-virements-liste.png)
+*Historique des virements avec badges d'état et filtre.*
+
+![Virement exécuté et Event Store](docs/screenshots/05-virement-execute-event-store.png)
+*Virement exécuté et ses événements lus depuis l'Event Store.*
+
+![Virement rejeté](docs/screenshots/07-virement-rejete.png)
+*Virement rejeté : `TransferCreatedEvent` puis `TransferStatusChangedEvent` ; état final, actions masquées.*
+
+### Assistant MCP
+
+![Assistant MCP](docs/screenshots/06-assistant-mcp.png)
+*Assistant répondant à partir des outils MCP du côté lecture.*
+
+### Services techniques, mobile et CI
+
+![Eureka](docs/screenshots/08-eureka-services.png)
+*Tableau de bord Eureka : tous les services enregistrés.*
+
+<img src="docs/screenshots/10-mobile-virements.png" alt="Vue mobile" width="320">
+
+*Page des virements sur mobile.*
+
+![CI GitHub Actions](docs/screenshots/11-ci-github-actions.png)
+*Pipeline CI/CD GitHub Actions : toutes les exécutions réussies.*
 
 ## 21. Limites connues
 
